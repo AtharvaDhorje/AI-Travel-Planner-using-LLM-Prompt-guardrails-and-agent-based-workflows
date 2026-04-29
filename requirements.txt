@@ -1,0 +1,16 @@
+faiss-cpu
+streamlit
+langchain
+langchain-classic
+langchain-community
+langchain-openai
+langchain-anthropic
+langchain-huggingface
+sentence-transformers
+requests
+beautifulsoup4
+tavily-python
+duckduckgo-search
+python-dotenv
+langchain-tavily
+ddgs
