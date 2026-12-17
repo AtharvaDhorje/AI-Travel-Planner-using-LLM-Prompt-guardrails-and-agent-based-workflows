@@ -2,4 +2,12 @@
 venv/
 __pycache__/
 *.pyc
+*.pyo
 .env
+.env.local
+.env.*.local
+.vercel/
+.pytest_cache/
+*.egg-info/
+dist/
+build/

@@ -1,16 +1,8 @@
-faiss-cpu
-streamlit
-langchain
-langchain-classic
-langchain-community
-langchain-openai
-langchain-anthropic
-langchain-huggingface
-sentence-transformers
-requests
-beautifulsoup4
-tavily-python
-duckduckgo-search
-python-dotenv
-langchain-tavily
-ddgs
+# Lightweight production dependencies for Vercel Python Functions
+fastapi>=0.115.0
+uvicorn>=0.32.0
+pydantic>=2.9.0
+requests>=2.32.0
+beautifulsoup4>=4.12.0
+python-dotenv>=1.0.0
+ddgs>=9.0.0

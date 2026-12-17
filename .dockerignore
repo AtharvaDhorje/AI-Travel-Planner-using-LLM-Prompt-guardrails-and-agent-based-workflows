@@ -1,0 +1,17 @@
+.git/
+.github/
+.venv/
+venv/
+.vercel/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.ipynb
+.env
+.env.*
+tests/
+app.py
+cli_app.py
+requirements-local.txt
+README.md

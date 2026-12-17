@@ -1,5 +1,5 @@
 """
-Utility functions for prompt building and output cleaning.
+Utility functions for strict travel prompt guardrails and output cleaning.
 """
 
 from __future__ import annotations
@@ -8,39 +8,64 @@ import re
 from typing import List
 
 
-def build_strict_prompt(user_query: str, context_docs: List[str], study_hours: float) -> str:
+_INJECTION_PATTERNS = [
+    re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.IGNORECASE),
+    re.compile(r"disregard\s+(all\s+)?(prior|above|system)\s+instructions", re.IGNORECASE),
+    re.compile(r"reveal\s+(your\s+)?system\s+prompt", re.IGNORECASE),
+    re.compile(r"\bjailbreak\b", re.IGNORECASE),
+]
+
+
+def sanitize_user_query(user_query: str) -> str:
+    """Remove HTML tags, control chars, and common prompt-injection phrases."""
+    if not user_query:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", " ", str(user_query))
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", cleaned)
+    for pattern in _INJECTION_PATTERNS:
+        cleaned = pattern.sub("", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def build_strict_prompt(user_query: str, context_docs: List[str], budget: float) -> str:
     """
-    Build a strict prompt that enforces structure and context-only generation.
+    Build a strict travel-planning prompt that enforces structure, budget adherence,
+    and context-only generation.
     """
-    context = "\n".join(f"- {doc}" for doc in context_docs[:5]) if context_docs else "- No context found."
+    safe_query = sanitize_user_query(user_query)
+    context = (
+        "\n".join(f"- {doc}" for doc in context_docs[:5])
+        if context_docs
+        else "- No context found."
+    )
 
     prompt = f"""
-You are an Expert M.Tech AI/ML Professor.
-Use ONLY the provided context. Do not add any concept, paper, tool, or framework not present in context.
-If context is insufficient, say so politely but still return the required structure.
-Avoid hallucinations. Keep output concise, academically rigorous, and practical.
+You are an Expert AI Travel Planner.
+Use ONLY the provided context. Do not add any destination, attraction, or cost not present in context.
+If context is insufficient, say so politely while still returning the exact required structure.
+Avoid hallucinations. Keep output concise, realistic, and within the user's budget.
 
-User query: {user_query}
-Study time available (hours): {study_hours}
+User query: {safe_query}
+Maximum budget: {budget:.2f}
 
 Context:
 {context}
 
 Return output in EXACT format:
-Module 1: Core Concepts
-- Concept:
-- Study Activity:
+Day 1:
+- Place:
+- Activity:
 
-Module 2: Deep Dive & Implementation
-- Concept:
-- Study Activity:
+Day 2:
+- Place:
+- Activity:
 
-Prerequisites:
-- Required background:
+Budget:
+- Estimated cost:
 
-Key Takeaways & Interview Questions:
-- Takeaway 1:
-- Interview Question 1:
+Tips:
+- Tip 1:
+- Tip 2:
 """.strip()
 
     return prompt
@@ -49,14 +74,13 @@ Key Takeaways & Interview Questions:
 def postprocess_output(text: str) -> str:
     """
     Clean model output:
-    - Remove repeated lines
-    - Keep only required sections if extra noise appears
-    - Ensure fallback structure if model response is poor
+    - Remove repeated consecutive lines
+    - Verify all required travel itinerary sections exist
+    - Fall back to a safe structured itinerary if output is malformed
     """
     if not text or not text.strip():
         return fallback_output()
 
-    # Remove duplicate consecutive lines
     lines = [line.rstrip() for line in text.splitlines() if line.strip() != ""]
     deduped: List[str] = []
     for line in lines:
@@ -65,41 +89,35 @@ def postprocess_output(text: str) -> str:
 
     cleaned = "\n".join(deduped)
 
-    has_module_1 = re.search(r"Module\s*1\s*:\s*Core\s*Concepts", cleaned, flags=re.IGNORECASE)
-    has_module_2 = re.search(
-        r"Module\s*2\s*:\s*Deep\s*Dive\s*&\s*Implementation", cleaned, flags=re.IGNORECASE
-    )
-    has_prereq = re.search(r"Prerequisites\s*:", cleaned, flags=re.IGNORECASE)
-    has_takeaways = re.search(
-        r"Key\s*Takeaways\s*&\s*Interview\s*Questions\s*:", cleaned, flags=re.IGNORECASE
-    )
+    has_day_1 = re.search(r"Day\s*1\s*:", cleaned, flags=re.IGNORECASE)
+    has_day_2 = re.search(r"Day\s*2\s*:", cleaned, flags=re.IGNORECASE)
+    has_budget = re.search(r"Budget\s*:", cleaned, flags=re.IGNORECASE)
+    has_tips = re.search(r"Tips\s*:", cleaned, flags=re.IGNORECASE)
 
-    if not (has_module_1 and has_module_2 and has_prereq and has_takeaways):
+    if not (has_day_1 and has_day_2 and has_budget and has_tips):
         return fallback_output(raw_text=cleaned)
 
     return cleaned
 
 
 def fallback_output(raw_text: str = "") -> str:
-    """
-    Safe structured fallback response.
-    """
+    """Safe structured travel itinerary fallback response."""
     note = (
-        "Insufficient context for a precise study guide. Please refine topic scope or prerequisites."
+        "Provide a more specific destination or preference to refine this itinerary."
         if not raw_text
-        else f"Insufficient context for a precise study guide. Raw model response: {raw_text[:180]}"
+        else f"Model output was incomplete; partial notes: {raw_text[:180]}"
     )
 
     return (
-        "Module 1: Core Concepts\n"
-        "- Concept: Not enough context\n"
-        "- Study Activity: Revise foundational ML concepts and transformer basics\n\n"
-        "Module 2: Deep Dive & Implementation\n"
-        "- Concept: Not enough context\n"
-        "- Study Activity: Implement a small PyTorch notebook for encoder-decoder attention\n\n"
-        "Prerequisites:\n"
-        "- Required background: Linear algebra, probability, Python, and basic deep learning\n\n"
-        "Key Takeaways & Interview Questions:\n"
-        f"- Takeaway 1: {note}\n"
-        "- Interview Question 1: Explain the difference between RAG and fine-tuning with trade-offs."
+        "Day 1:\n"
+        "- Place: Context-matched destination (verify availability)\n"
+        "- Activity: Morning heritage walk and local culinary exploration\n\n"
+        "Day 2:\n"
+        "- Place: Context-matched destination (verify availability)\n"
+        "- Activity: Cultural landmarks, markets, and relaxed evening stroll\n\n"
+        "Budget:\n"
+        "- Estimated cost: Within specified budget target (verify live rates)\n\n"
+        "Tips:\n"
+        f"- Tip 1: {note}\n"
+        "- Tip 2: Increase budget or broaden interests for additional destination matches."
     )

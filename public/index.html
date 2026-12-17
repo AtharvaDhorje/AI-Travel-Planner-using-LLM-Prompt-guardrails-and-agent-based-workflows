@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Travel Architect — Multi-LLM Web RAG &amp; Guardrails</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">✈️</div>
+        <div>
+          <div class="brand-title">AI Travel Architect</div>
+          <div class="brand-sub">Multi-LLM • Web RAG • Guardrails</div>
+        </div>
+      </div>
+
+      <div id="provider-status" class="status-pills" aria-live="polite">
+        <span class="pill pill-muted">Checking backends…</span>
+      </div>
+
+      <form id="planner-form" class="planner-form" novalidate>
+        <div class="form-group">
+          <label for="provider">Planning Engine</label>
+          <select id="provider" name="provider">
+            <option value="Auto (Best Available)" selected>Auto (Best Available)</option>
+            <option value="Anthropic Claude">Anthropic Claude</option>
+            <option value="OpenAI GPT">OpenAI GPT</option>
+            <option value="Google Gemini">Google Gemini</option>
+            <option value="Groq Llama">Groq Llama</option>
+            <option value="Web Research Mode (No LLM)">Web Research Mode (No LLM)</option>
+            <option value="Emergency Demo Mode">Emergency Demo Mode</option>
+          </select>
+          <div id="provider-banner" class="provider-banner provider-banner-info" aria-live="polite">
+            Checking configured API keys…
+          </div>
+        </div>
+
+        <div class="section-label">The Basics</div>
+        <div class="form-group">
+          <label for="origin">Origin City</label>
+          <input id="origin" name="origin" type="text" value="Pune, India" placeholder="e.g., Pune, India" required maxlength="120" />
+        </div>
+
+        <div class="form-group">
+          <label for="destination">Destination</label>
+          <input id="destination" name="destination" type="text" value="Kyoto, Japan" placeholder="e.g., Kyoto, Japan" required maxlength="120" />
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="duration_days">Duration (Days)</label>
+            <input id="duration_days" name="duration_days" type="number" min="1" max="21" value="3" required />
+          </div>
+          <div class="form-group">
+            <label for="budget_target_inr">Budget (₹ INR)</label>
+            <input id="budget_target_inr" name="budget_target_inr" type="number" min="1000" max="100000000" step="5000" value="150000" required />
+          </div>
+        </div>
+
+        <div class="section-label">Vibe &amp; Preferences</div>
+        <div class="form-group">
+          <label>Interests</label>
+          <div id="interests-container" class="chip-grid" role="group" aria-label="Travel interests"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="traveler_profile">Profile</label>
+            <select id="traveler_profile" name="traveler_profile">
+              <option value="Solo" selected>Solo</option>
+              <option value="Couple">Couple</option>
+              <option value="Family">Family</option>
+              <option value="Friends">Friends</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="travel_pace">Travel Pace</label>
+            <select id="travel_pace" name="travel_pace">
+              <option value="Relaxed">Relaxed</option>
+              <option value="Moderate" selected>Moderate</option>
+              <option value="Fast-Paced">Fast-Paced</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="top_k">RAG Context Depth (top_k)</label>
+          <select id="top_k" name="top_k">
+            <option value="2">2 chunks (fast)</option>
+            <option value="3">3 chunks</option>
+            <option value="4" selected>4 chunks (balanced)</option>
+            <option value="5">5 chunks</option>
+            <option value="6">6 chunks (deep)</option>
+          </select>
+        </div>
+
+        <div class="sidebar-actions">
+          <button id="submit-btn" type="submit" class="btn-primary">
+            <span id="submit-label">Generate Live Itinerary</span>
+          </button>
+          <button id="extract-btn" type="button" class="btn-outline">
+            <span id="extract-label">Explore Destination Intel</span>
+          </button>
+        </div>
+      </form>
+
+      <div id="history-section" class="history-section hidden">
+        <div class="section-label">Recent Plans</div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="hero">
+        <h1>AI Travel Architect 🌍</h1>
+        <p>Multi-LLM itineraries grounded in Wikivoyage, live Web RAG, JSON-LD extraction, and strict budget guardrails.</p>
+      </header>
+
+      <section class="recommendations-section">
+        <div class="section-header">
+          <h2>Recommended Trips</h2>
+          <span class="hint">Click any card to prefill parameters</span>
+        </div>
+        <div id="recommendations-grid" class="rec-grid"></div>
+      </section>
+
+      <div id="error-banner" class="alert alert-error hidden" role="alert"></div>
+
+      <section id="loading-panel" class="loading-panel hidden" aria-live="polite">
+        <div class="spinner"></div>
+        <div>
+          <div id="loading-title" class="loading-title">Running Multi-Agent Travel Pipeline…</div>
+          <div id="loading-sub" class="loading-sub">Guardrail Agent → Wikivoyage + Live Web RAG → Weather Agent → Synthesis &amp; INR Verification</div>
+        </div>
+      </section>
+
+      <section id="intel-section" class="intel-section hidden">
+        <div class="section-header">
+          <h2 id="intel-heading">Destination Intelligence</h2>
+          <span id="intel-meta" class="hint"></span>
+        </div>
+        <p id="intel-weather" class="conditions-line"></p>
+        <div class="intel-grid">
+          <div class="intel-card">
+            <h3>Districts / Zones</h3>
+            <div id="intel-zones" class="tag-cloud"></div>
+          </div>
+          <div class="intel-card">
+            <h3>Extracted Landmarks</h3>
+            <div id="intel-attractions" class="tag-cloud"></div>
+          </div>
+          <div class="intel-card">
+            <h3>Dining &amp; Cafes</h3>
+            <div id="intel-restaurants" class="tag-cloud"></div>
+          </div>
+          <div class="intel-card">
+            <h3>Hotels &amp; Stays</h3>
+            <div id="intel-hotels" class="tag-cloud"></div>
+          </div>
+        </div>
+        <div id="intel-prices-wrap" class="intel-prices hidden">
+          <h3>Observed Price Signals (Approx. INR)</h3>
+          <div id="intel-prices" class="tag-cloud"></div>
+        </div>
+      </section>
+
+      <section id="results-section" class="results-section hidden">
+        <div id="fallback-banner" class="alert alert-warn hidden" role="status"></div>
+        <div class="results-topbar">
+          <div>
+            <h2 id="trip-heading">Your Itinerary</h2>
+            <p id="conditions-line" class="conditions-line"></p>
+          </div>
+          <div class="action-buttons">
+            <button id="copy-md-btn" type="button" class="btn-secondary">Copy Markdown</button>
+            <button id="download-json-btn" type="button" class="btn-secondary">Download JSON</button>
+            <button id="print-btn" type="button" class="btn-secondary">Print / PDF</button>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Estimated Total (INR)</div>
+            <div id="metric-cost" class="metric-value">₹0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Planned Days</div>
+            <div id="metric-days" class="metric-value">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Travel Pace</div>
+            <div id="metric-pace" class="metric-value">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Active Engine &amp; Latency</div>
+            <div id="metric-provider" class="metric-value metric-value-sm">—</div>
+          </div>
+        </div>
+
+        <div class="budget-card">
+          <div class="budget-header">
+            <span class="budget-title">Budget Tracker</span>
+            <span id="budget-delta" class="budget-delta"></span>
+          </div>
+          <div class="progress-track">
+            <div id="budget-bar" class="progress-fill"></div>
+          </div>
+          <div id="budget-caption" class="budget-caption"></div>
+        </div>
+
+        <form id="refine-form" class="refine-bar" novalidate>
+          <div class="refine-header">
+            <span class="refine-title">✨ Refine This Itinerary</span>
+            <div class="refine-presets">
+              <button type="button" class="preset-chip" data-refine="Reduce total cost by 20% for a more budget-friendly trip">20% Cheaper</button>
+              <button type="button" class="preset-chip" data-refine="Make the pace more relaxed with longer cafe breaks">More Relaxed</button>
+              <button type="button" class="preset-chip" data-refine="Highlight more local food and culinary dining stops">More Food</button>
+              <button type="button" class="preset-chip" data-refine="Swap Day 2 afternoon for a different attraction">Swap Day 2</button>
+            </div>
+          </div>
+          <div class="refine-input-row">
+            <input id="refine-input" type="text" maxlength="400" placeholder="e.g., Make Day 2 more budget-friendly and add a cafe stop…" />
+            <button id="refine-btn" type="submit" class="btn-secondary btn-refine">Apply Refinement</button>
+          </div>
+        </form>
+
+        <div class="day-section">
+          <div id="day-tabs" class="day-tabs" role="tablist"></div>
+          <div id="day-panel" class="day-panel"></div>
+        </div>
+
+        <details class="audit-drawer">
+          <summary>Agent Workflow, Guardrail Checks, Extracted Entities &amp; Live Sources</summary>
+          <div class="audit-grid">
+            <div>
+              <h3>Agent Execution Trace</h3>
+              <ul id="agents-trace-list" class="trace-list"></ul>
+            </div>
+            <div>
+              <h3>Guardrail Verification</h3>
+              <ul id="guardrails-list" class="trace-list"></ul>
+            </div>
+          </div>
+          <div class="sources-block">
+            <h3>Live Web &amp; Wikivoyage Sources</h3>
+            <ul id="sources-list" class="sources-list"></ul>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/api.js" defer></script>
+  <script src="/js/render.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
